@@ -412,3 +412,5 @@ legend { font-weight: 700; padding: 0 6px; }
 .texto-legal h2 { font-size: 20px; margin: 32px 0 8px; scroll-margin-top: 20px; }
 .texto-legal p { margin: 0 0 14px; color: var(--texto); }
 .texto-legal .boton-principal, .texto-legal .boton-secundario { display: inline-block; margin: 6px 0; text-decoration: none; }
+
+.enlace-olvide { display: block; margin-top: 12px; text-align: center; color: var(--acento-oscuro); font-weight: 600; text-decoration: none; }

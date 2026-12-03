@@ -87,4 +87,48 @@ router.post('/cuenta/direcciones', requiere('cliente'), async (req, res, next) =
   } catch (err) { next(err); }
 });
 
+// Recuperación de contraseña: se responde igual exista o no la cuenta, para no revelar correos registrados.
+const crypto = require('crypto');
+const { enviarCorreo } = require('../servicios/correo');
+const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
+
+router.post('/auth/olvide', async (req, res, next) => {
+  try {
+    const correo = String(req.body?.correo || '').toLowerCase().trim();
+    res.json({ mensaje: 'Si el correo está registrado, te enviaremos un enlace para cambiar la contraseña.' });
+    const { rows } = await pool.query('SELECT id_cliente, nombre FROM cliente WHERE correo = $1 AND estado = $2', [correo, 'activo']);
+    if (!rows.length) return;
+    const token = crypto.randomBytes(32).toString('hex');
+    await pool.query(
+      "INSERT INTO recuperacion_clave (id_cliente, token_hash, expira) VALUES ($1, $2, NOW() + INTERVAL '30 minutes')",
+      [rows[0].id_cliente, hashToken(token)]
+    );
+    const base = process.env.APP_URL || 'https://cellmy.onrender.com';
+    const enlace = `${base}/restablecer.html?token=${token}`;
+    await enviarCorreo({
+      para: correo,
+      asunto: 'Restablecer tu contraseña de Cellmy',
+      html: `<p>Hola ${rows[0].nombre}:</p><p>Recibimos una solicitud para cambiar tu contraseña. Haz clic en el enlace (válido por 30 minutos):</p><p><a href="${enlace}">Cambiar mi contraseña</a></p><p>Si no fuiste tú, ignora este correo.</p>`,
+    });
+  } catch (err) { next(err); }
+});
+
+router.post('/auth/restablecer', async (req, res, next) => {
+  try {
+    const { token, password } = req.body || {};
+    if (!token || !password || String(password).length < 8) {
+      return res.status(400).json({ error: 'El enlace o la contraseña no son válidos (mínimo 8 caracteres)' });
+    }
+    const { rows } = await pool.query(
+      'SELECT id_recuperacion, id_cliente FROM recuperacion_clave WHERE token_hash = $1 AND usado = FALSE AND expira > NOW()',
+      [hashToken(String(token))]
+    );
+    if (!rows.length) return res.status(400).json({ error: 'El enlace expiró o ya fue usado. Solicita uno nuevo.' });
+    const hash = await bcrypt.hash(String(password), 10);
+    await pool.query('UPDATE cliente SET password_hash = $2 WHERE id_cliente = $1', [rows[0].id_cliente, hash]);
+    await pool.query('UPDATE recuperacion_clave SET usado = TRUE WHERE id_cliente = $1', [rows[0].id_cliente]);
+    res.json({ mensaje: 'Tu contraseña se cambió correctamente. Ya puedes iniciar sesión.' });
+  } catch (err) { next(err); }
+});
+
 module.exports = router;

@@ -188,3 +188,12 @@ CREATE TABLE factura_siigo (
 CREATE INDEX idx_producto_categoria ON producto(id_categoria);
 CREATE INDEX idx_variante_producto ON variante_producto(id_producto);
 CREATE INDEX idx_pedido_cliente ON pedido(id_cliente);
+
+CREATE TABLE recuperacion_clave (
+  id_recuperacion SERIAL PRIMARY KEY,
+  id_cliente      INT NOT NULL REFERENCES cliente(id_cliente) ON DELETE CASCADE,
+  token_hash      VARCHAR(64) NOT NULL UNIQUE,
+  expira          TIMESTAMP NOT NULL,
+  usado           BOOLEAN NOT NULL DEFAULT FALSE,
+  fecha           TIMESTAMP NOT NULL DEFAULT NOW()
+);
