@@ -45,7 +45,8 @@ router.post('/pedidos', auth, async (req, res, next) => {
     }
 
     const subtotal = items.rows.reduce((suma, it) => suma + Number(it.precio) * it.cantidad, 0);
-    const envio = Number(process.env.COSTO_ENVIO || 18000);
+    // El envío lo asume el cliente al recibir el paquete: no se cobra en el pago en línea.
+    const envio = 0;
     const total = subtotal + envio;
 
     const pedido = await db.query(

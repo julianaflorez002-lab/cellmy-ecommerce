@@ -7,7 +7,7 @@ function pintarResumen() {
   resumen.append(crear('h2', '', 'Resumen del pedido'));
   carrito.items.forEach((i) => resumen.append(crear('p', '', `${i.cantidad} × ${[i.nombre, i.color, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ')}`)));
   resumen.append(crear('p', '', 'Subtotal: ' + formatoCop.format(carrito.total)));
-  resumen.append(crear('p', 'sku', 'El envío (Inter Rapidísimo) se suma al total.'));
+  resumen.append(crear('p', 'sku', 'El envío lo pagas al recibir tu paquete y no se incluye en este pago.'));
   return resumen;
 }
 

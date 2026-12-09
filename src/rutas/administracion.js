@@ -137,4 +137,151 @@ router.get('/admin/usuarios', auth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ---------- Crear y editar productos desde el panel ----------
+const ESTADOS_PRODUCTO = ['activo', 'inactivo'];
+
+function errorHttp(status, mensaje) { return Object.assign(new Error(mensaje), { status, mensaje }); }
+
+function validarProducto(b) {
+  const errores = [];
+  if (!String(b.nombre || '').trim()) errores.push('El nombre es obligatorio');
+  if (!String(b.referencia || '').trim()) errores.push('La referencia es obligatoria');
+  if (!Number.isInteger(Number(b.id_categoria)) || Number(b.id_categoria) <= 0) errores.push('Selecciona una categoría');
+  if (b.precio_base === '' || b.precio_base == null || !(Number(b.precio_base) >= 0)) errores.push('El precio debe ser mayor o igual a 0');
+  if (b.precio_anterior !== '' && b.precio_anterior != null && !(Number(b.precio_anterior) > 0)) errores.push('El precio anterior no es válido');
+  if (!ESTADOS_PRODUCTO.includes(b.estado)) errores.push('El estado no es válido');
+  const variantes = Array.isArray(b.variantes) ? b.variantes : [];
+  if (!variantes.length) errores.push('Agrega al menos una variante');
+  const skus = new Set();
+  variantes.forEach((v, i) => {
+    const n = i + 1;
+    if (!String(v.sku || '').trim()) errores.push(`La variante ${n} necesita un SKU`);
+    else if (skus.has(v.sku)) errores.push(`El SKU ${v.sku} está repetido`);
+    else skus.add(v.sku);
+    if (!(Number.isInteger(Number(v.stock)) && Number(v.stock) >= 0)) errores.push(`El stock de la variante ${n} debe ser un número entero mayor o igual a 0`);
+    if (!(Number(v.precio_adicional || 0) >= 0)) errores.push(`El precio adicional de la variante ${n} no es válido`);
+  });
+  return errores;
+}
+
+function datosProducto(b) {
+  return [
+    String(b.nombre).trim(), b.marca ? String(b.marca).trim() : null, String(b.referencia).trim(),
+    b.descripcion ? String(b.descripcion).trim() : null, Number(b.precio_base),
+    b.precio_anterior === '' || b.precio_anterior == null ? null : Number(b.precio_anterior),
+    b.estado, Number(b.id_categoria),
+  ];
+}
+
+// Guarda producto, proveedores y variantes dentro de una transacción
+async function guardarProducto(db, idProducto, b) {
+  if (idProducto) {
+    await db.query(
+      `UPDATE producto SET nombre=$2, marca=$3, referencia=$4, descripcion=$5, precio_base=$6,
+              precio_anterior=$7, estado=$8, id_categoria=$9 WHERE id_producto=$1`,
+      [idProducto, ...datosProducto(b)]);
+  } else {
+    const r = await db.query(
+      `INSERT INTO producto (nombre, marca, referencia, descripcion, precio_base, precio_anterior, estado, id_categoria)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id_producto`, datosProducto(b));
+    idProducto = r.rows[0].id_producto;
+  }
+
+  await db.query('DELETE FROM producto_proveedor WHERE id_producto = $1', [idProducto]);
+  for (const idPr of (b.proveedores || []).map(Number)) {
+    await db.query('INSERT INTO producto_proveedor (id_producto, id_proveedor) VALUES ($1, $2)', [idProducto, idPr]);
+  }
+
+  const existentes = (await db.query('SELECT id_variante FROM variante_producto WHERE id_producto = $1', [idProducto]))
+    .rows.map((r) => r.id_variante);
+  const conservadas = [];
+  for (const v of b.variantes) {
+    const valores = [
+      String(v.sku).trim(), v.color || null, v.capacidad_almacenamiento || null, v.tamano_pulgadas || null,
+      Number(v.precio_adicional || 0), Number(v.stock), v.codigo_siigo || null,
+    ];
+    if (v.id && existentes.includes(Number(v.id))) {
+      await db.query(
+        `UPDATE variante_producto SET sku=$2, color=$3, capacidad_almacenamiento=$4, tamano_pulgadas=$5,
+                precio_adicional=$6, stock=$7, codigo_siigo=$8 WHERE id_variante=$1`,
+        [Number(v.id), ...valores]);
+      conservadas.push(Number(v.id));
+    } else {
+      const r = await db.query(
+        `INSERT INTO variante_producto (id_producto, sku, color, capacidad_almacenamiento, tamano_pulgadas,
+                precio_adicional, stock, codigo_siigo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id_variante`,
+        [idProducto, ...valores]);
+      conservadas.push(r.rows[0].id_variante);
+    }
+  }
+  // Variantes quitadas en el formulario: solo se eliminan si nunca se vendieron
+  for (const idV of existentes.filter((x) => !conservadas.includes(x))) {
+    const vendida = await db.query('SELECT 1 FROM detalle_pedido WHERE id_variante = $1 LIMIT 1', [idV]);
+    if (vendida.rows.length) {
+      throw errorHttp(409, 'Una variante ya tiene pedidos y no puede eliminarse. Ponle stock 0 en lugar de quitarla.');
+    }
+    await db.query('DELETE FROM variante_producto WHERE id_variante = $1', [idV]);
+  }
+  return idProducto;
+}
+
+function mapearErrorDuplicado(err) {
+  if (err.code === '23505') {
+    if (String(err.constraint || '').includes('referencia')) return errorHttp(409, 'Ya existe un producto con esa referencia');
+    if (String(err.constraint || '').includes('sku')) return errorHttp(409, 'Ya existe una variante con ese SKU');
+  }
+  return err;
+}
+
+// Detalle de un producto para el formulario
+router.get('/admin/productos/:id(\\d+)', auth, async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT p.id_producto AS id, p.nombre, p.marca, p.referencia, p.descripcion, p.id_categoria,
+              p.precio_base::float8 AS precio_base, p.precio_anterior::float8 AS precio_anterior, p.estado,
+              COALESCE((SELECT ARRAY_AGG(pp.id_proveedor) FROM producto_proveedor pp WHERE pp.id_producto = p.id_producto), '{}') AS proveedores
+         FROM producto p WHERE p.id_producto = $1`, [Number(req.params.id)]);
+    if (!rows.length) return res.status(404).json({ error: 'Producto no encontrado' });
+    const variantes = await pool.query(
+      `SELECT id_variante AS id, sku, color, capacidad_almacenamiento, tamano_pulgadas,
+              precio_adicional::float8 AS precio_adicional, stock, codigo_siigo
+         FROM variante_producto WHERE id_producto = $1 ORDER BY sku`, [Number(req.params.id)]);
+    res.json({ ...rows[0], variantes: variantes.rows });
+  } catch (err) { next(err); }
+});
+
+router.post('/admin/productos', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const errores = validarProducto(req.body || {});
+    if (errores.length) return res.status(400).json({ error: errores.join('. ') });
+    await db.query('BEGIN');
+    const id = await guardarProducto(db, null, req.body);
+    await db.query('COMMIT');
+    res.status(201).json({ id });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    const e = mapearErrorDuplicado(err);
+    if (e.status) return res.status(e.status).json({ error: e.mensaje });
+    next(err);
+  } finally { db.release(); }
+});
+
+router.put('/admin/productos/:id(\\d+)', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const errores = validarProducto(req.body || {});
+    if (errores.length) return res.status(400).json({ error: errores.join('. ') });
+    await db.query('BEGIN');
+    const id = await guardarProducto(db, Number(req.params.id), req.body);
+    await db.query('COMMIT');
+    res.json({ id });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    const e = mapearErrorDuplicado(err);
+    if (e.status) return res.status(e.status).json({ error: e.mensaje });
+    next(err);
+  } finally { db.release(); }
+});
+
 module.exports = router;

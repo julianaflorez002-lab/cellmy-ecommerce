@@ -414,3 +414,21 @@ legend { font-weight: 700; padding: 0 6px; }
 .texto-legal .boton-principal, .texto-legal .boton-secundario { display: inline-block; margin: 6px 0; text-decoration: none; }
 
 .enlace-olvide { display: block; margin-top: 12px; text-align: center; color: var(--acento-oscuro); font-weight: 600; text-decoration: none; }
+
+/* ---------- Formulario de producto en el panel ---------- */
+.adm-form { display: flex; flex-direction: column; gap: 16px; background: var(--blanco); border: 1px solid var(--linea); border-radius: 12px; padding: 24px; }
+.adm-form h2 { margin: 0; font-size: 20px; }
+.adm-form h3 { margin: 12px 0 0; font-size: 16px; }
+.adm-form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.adm-campo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.adm-campo.ancho { grid-column: span 3; }
+.adm-campo input, .adm-campo select, .adm-campo textarea, .adm-variante input { padding: 9px 11px; border: 1px solid var(--linea); border-radius: 8px; font-size: 14px; font-weight: 400; }
+.adm-checks { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.adm-etiqueta { font-size: 13px; font-weight: 600; }
+.adm-check { font-size: 14px; display: flex; align-items: center; gap: 4px; }
+.adm-variantes { display: flex; flex-direction: column; gap: 10px; }
+.adm-variante { display: grid; grid-template-columns: repeat(7, 1fr) auto; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--linea); border-radius: 10px; }
+.adm-variante .adm-campo { font-size: 12px; }
+.adm-variante .adm-accion { color: var(--error); }
+.adm-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-width: 900px) { .adm-form-grid { grid-template-columns: 1fr; } .adm-campo.ancho { grid-column: auto; } .adm-variante { grid-template-columns: 1fr 1fr; } }

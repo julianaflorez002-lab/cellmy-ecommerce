@@ -127,31 +127,163 @@ async function vistaProductos() {
   const boton = crear('button', 'boton-secundario', 'Buscar');
   boton.type = 'button';
   const nuevo = crear('button', 'boton-principal', '+ Nuevo producto');
-  nuevo.disabled = true; nuevo.title = 'Próximamente';
+  nuevo.addEventListener('click', async () => {
+    try { pintarEn(app, await formularioProducto(null)); } catch (err) { alert(err.message); }
+  });
   barra.append(buscar, boton, nuevo);
   const contenedor = crear('div');
 
   async function cargar(q) {
     const datos = await admin('/admin/productos' + (q ? '?q=' + encodeURIComponent(q) : ''));
     const filas = datos.map((p) => {
-      const accion = crear('button', 'adm-accion', p.estado === 'activo' ? 'Desactivar' : 'Activar');
-      accion.addEventListener('click', async () => {
+      const acciones = crear('div', 'adm-acciones');
+      const editar = crear('button', 'adm-accion', 'Editar');
+      editar.addEventListener('click', async () => {
+        try { pintarEn(app, await formularioProducto(p.id)); } catch (err) { alert(err.message); }
+      });
+      const cambiar = crear('button', 'adm-accion', p.estado === 'activo' ? 'Desactivar' : 'Activar');
+      cambiar.addEventListener('click', async () => {
         try {
           await admin(`/admin/productos/${p.id}/estado`, { metodo: 'PATCH', cuerpo: { estado: p.estado === 'activo' ? 'inactivo' : 'activo' } });
           cargar(buscar.value.trim());
         } catch (err) { alert(err.message); }
       });
+      acciones.append(editar, cambiar);
       const stock = p.stock === 0 ? 'Sin stock' : String(p.stock);
-      return [p.nombre, p.categoria, String(p.variantes), stock, p.proveedores || '—', formatoCop.format(p.precio), badge(p.estado), accion];
+      return [p.nombre, p.categoria, String(p.variantes), stock, p.proveedores || '—', formatoCop.format(p.precio), badge(p.estado), acciones];
     });
     pintarEn(contenedor, [datos.length
-      ? tabla(['Producto', 'Categoría', 'Variantes', 'Stock', 'Proveedor', 'Precio', 'Estado', 'Acción'], filas)
+      ? tabla(['Producto', 'Categoría', 'Variantes', 'Stock', 'Proveedor', 'Precio', 'Estado', 'Acciones'], filas)
       : crear('p', 'adm-vacio', 'No hay productos que coincidan con la búsqueda.')]);
   }
   boton.addEventListener('click', () => cargar(buscar.value.trim()));
   buscar.addEventListener('keydown', (e) => { if (e.key === 'Enter') cargar(buscar.value.trim()); });
   await cargar('');
   return [barra, contenedor];
+}
+
+// Formulario para crear (idProducto = null) o editar un producto, con sus variantes
+async function formularioProducto(idProducto) {
+  const [categorias, proveedores, existente] = await Promise.all([
+    admin('/admin/categorias'),
+    admin('/admin/proveedores'),
+    idProducto ? admin(`/admin/productos/${idProducto}`) : Promise.resolve(null),
+  ]);
+  const d = existente || {
+    nombre: '', referencia: '', marca: '', id_categoria: '', precio_base: '', precio_anterior: '',
+    estado: 'activo', descripcion: '', proveedores: [],
+    variantes: [{ sku: '', color: '', capacidad_almacenamiento: '', tamano_pulgadas: '', precio_adicional: 0, stock: 0, codigo_siigo: '' }],
+  };
+
+  const aviso = crear('div');
+  const form = crear('form', 'adm-form');
+  const titulo = crear('h2', '', idProducto ? 'Editar producto' : 'Nuevo producto');
+
+  const campo = (etiqueta, elemento, clase) => {
+    const l = crear('label', clase ? 'adm-campo ' + clase : 'adm-campo', etiqueta);
+    l.append(elemento);
+    return l;
+  };
+  const entrada = (valor, tipo = 'text', extra = {}) => {
+    const i = crear('input'); i.type = tipo; i.value = valor ?? '';
+    Object.assign(i, extra);
+    return i;
+  };
+
+  const nombre = entrada(d.nombre, 'text', { required: true });
+  const referencia = entrada(d.referencia, 'text', { required: true });
+  const marca = entrada(d.marca);
+  const categoria = crear('select');
+  categorias.forEach((c) => { const o = crear('option', '', c.nombre); o.value = c.id; categoria.append(o); });
+  categoria.value = d.id_categoria || (categorias[0] ? categorias[0].id : '');
+  const precio = entrada(d.precio_base, 'number', { min: 0, required: true });
+  const precioAnterior = entrada(d.precio_anterior, 'number', { min: 0 });
+  const estado = crear('select');
+  [['activo', 'Activo'], ['inactivo', 'Inactivo']].forEach(([v, t]) => { const o = crear('option', '', t); o.value = v; estado.append(o); });
+  estado.value = d.estado;
+  const descripcion = crear('textarea'); descripcion.value = d.descripcion || ''; descripcion.rows = 3;
+
+  const checksProv = proveedores.map((p) => {
+    const l = crear('label', 'adm-check');
+    const c = crear('input'); c.type = 'checkbox'; c.value = p.id;
+    c.checked = (d.proveedores || []).map(Number).includes(Number(p.id));
+    l.append(c, ' ' + p.nombre);
+    return { l, c };
+  });
+
+  const datosGenerales = crear('div', 'adm-form-grid');
+  datosGenerales.append(
+    campo('Nombre', nombre, 'ancho'), campo('Referencia (única)', referencia), campo('Marca', marca),
+    campo('Categoría', categoria), campo('Precio (COP)', precio), campo('Precio anterior (opcional, para oferta)', precioAnterior),
+    campo('Estado', estado), campo('Descripción', descripcion, 'ancho'),
+  );
+
+  const proveedoresBox = crear('div', 'adm-checks');
+  proveedoresBox.append(crear('span', 'adm-etiqueta', 'Proveedores'), ...checksProv.map((x) => x.l));
+
+  // Cada fila de variante guarda sus campos y el id si ya existía
+  const filasVariantes = [];
+  const cuerpoVariantes = crear('div', 'adm-variantes');
+  function agregarFila(v) {
+    const fila = { id: v.id || null, campos: {} };
+    const grid = crear('div', 'adm-variante');
+    const cols = [['sku', 'SKU', 'text'], ['color', 'Color', 'text'], ['capacidad_almacenamiento', 'Almacenamiento', 'text'],
+      ['tamano_pulgadas', 'Pulgadas', 'text'], ['precio_adicional', 'Precio adicional', 'number'], ['stock', 'Stock', 'number'],
+      ['codigo_siigo', 'Código Siigo', 'text']];
+    cols.forEach(([clave, etiqueta, tipo]) => {
+      const i = entrada(v[clave], tipo, tipo === 'number' ? { min: 0 } : {});
+      fila.campos[clave] = i;
+      grid.append(campo(etiqueta, i));
+    });
+    const quitar = crear('button', 'adm-accion', 'Quitar');
+    quitar.type = 'button';
+    quitar.addEventListener('click', () => {
+      filasVariantes.splice(filasVariantes.indexOf(fila), 1);
+      grid.remove();
+    });
+    grid.append(quitar);
+    filasVariantes.push(fila);
+    cuerpoVariantes.append(grid);
+  }
+  (d.variantes || []).forEach(agregarFila);
+  const agregar = crear('button', 'boton-secundario', '+ Agregar variante');
+  agregar.type = 'button';
+  agregar.addEventListener('click', () => agregarFila({ stock: 0, precio_adicional: 0 }));
+
+  const guardar = crear('button', 'boton-principal', 'Guardar producto');
+  guardar.type = 'submit';
+  const cancelar = crear('button', 'boton-secundario', 'Cancelar');
+  cancelar.type = 'button';
+  cancelar.addEventListener('click', () => render());
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cuerpo = {
+      nombre: nombre.value, referencia: referencia.value, marca: marca.value, id_categoria: categoria.value,
+      precio_base: precio.value, precio_anterior: precioAnterior.value, estado: estado.value, descripcion: descripcion.value,
+      proveedores: checksProv.filter((x) => x.c.checked).map((x) => x.c.value),
+      variantes: filasVariantes.map((f) => ({
+        id: f.id, sku: f.campos.sku.value, color: f.campos.color.value,
+        capacidad_almacenamiento: f.campos.capacidad_almacenamiento.value, tamano_pulgadas: f.campos.tamano_pulgadas.value,
+        precio_adicional: f.campos.precio_adicional.value, stock: f.campos.stock.value, codigo_siigo: f.campos.codigo_siigo.value,
+      })),
+    };
+    guardar.disabled = true;
+    try {
+      if (idProducto) await admin(`/admin/productos/${idProducto}`, { metodo: 'PUT', cuerpo });
+      else await admin('/admin/productos', { metodo: 'POST', cuerpo });
+      render();
+    } catch (err) {
+      mensaje(aviso, err.message);
+      guardar.disabled = false;
+    }
+  });
+
+  const botonera = crear('div', 'adm-barra');
+  botonera.append(guardar, cancelar);
+  form.append(titulo, datosGenerales, proveedoresBox,
+    crear('h3', '', 'Variantes (color, almacenamiento y stock)'), cuerpoVariantes, agregar, aviso, botonera);
+  return [form];
 }
 
 async function vistaCategorias() {

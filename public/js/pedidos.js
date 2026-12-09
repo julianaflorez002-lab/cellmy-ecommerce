@@ -62,7 +62,7 @@ async function mostrarDetalle(id) {
     lista.append(crear('li', '', `${i.cantidad} × ${nombre} · ${formatoCop.format(i.subtotal)}`));
   });
   bloque.append(lista);
-  bloque.append(crear('p', '', `Envío: ${formatoCop.format(p.envio)} · Total: ${formatoCop.format(p.total)}`));
+  bloque.append(crear('p', '', `Total: ${formatoCop.format(p.total)} · Envío: se paga al recibir el paquete`));
 
   const volver = crear('a', 'boton-secundario', 'Volver a mis pedidos');
   volver.href = '/pedidos.html';
