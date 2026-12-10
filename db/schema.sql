@@ -1,7 +1,7 @@
 -- Esquema de base de datos de Cellmy (modelo v2, documento de arquitectura).
 -- ADVERTENCIA: elimina las tablas existentes. Úsalo en desarrollo.
 
-DROP TABLE IF EXISTS financiacion_addi, factura_siigo, pago, detalle_pedido, pedido,
+DROP TABLE IF EXISTS recuperacion_clave, financiacion_addi, factura_siigo, pago, detalle_pedido, pedido,
   item_carrito, carrito, direccion_cliente, cliente, interaccion_producto,
   producto_proveedor, proveedor, variante_producto, imagen_producto, producto, categoria,
   usuario_administrativo, rol_permiso, permiso, rol CASCADE;
@@ -57,7 +57,9 @@ CREATE TABLE producto (
 CREATE TABLE imagen_producto (
   id_imagen   SERIAL PRIMARY KEY,
   id_producto INT NOT NULL REFERENCES producto(id_producto) ON DELETE CASCADE,
-  url         VARCHAR(300) NOT NULL,
+  url         VARCHAR(300),
+  tipo        VARCHAR(30),
+  contenido   BYTEA,
   orden       INT NOT NULL DEFAULT 0,
   principal   BOOLEAN NOT NULL DEFAULT FALSE
 );
@@ -145,7 +147,7 @@ CREATE TABLE pedido (
   subtotal                         NUMERIC(12,2) NOT NULL,
   costo_envio                      NUMERIC(12,2) NOT NULL DEFAULT 0,
   total                            NUMERIC(12,2) NOT NULL,
-  medio_pago                       VARCHAR(20) CHECK (medio_pago IN ('wompi', 'addi')),
+  medio_pago                       VARCHAR(20) CHECK (medio_pago IN ('transferencia', 'addi', 'tarjeta_pse', 'wompi')),
   tipo_documento_facturacion       VARCHAR(30),
   numero_documento_facturacion     VARCHAR(20),  -- numérico, sin caracteres alfanuméricos
   numero_guia                      VARCHAR(40)
@@ -189,7 +191,7 @@ CREATE INDEX idx_producto_categoria ON producto(id_categoria);
 CREATE INDEX idx_variante_producto ON variante_producto(id_producto);
 CREATE INDEX idx_pedido_cliente ON pedido(id_cliente);
 
-CREATE TABLE recuperacion_clave (
+CREATE TABLE IF NOT EXISTS recuperacion_clave (
   id_recuperacion SERIAL PRIMARY KEY,
   id_cliente      INT NOT NULL REFERENCES cliente(id_cliente) ON DELETE CASCADE,
   token_hash      VARCHAR(64) NOT NULL UNIQUE,

@@ -9,7 +9,7 @@ const administracion = require('./rutas/administracion');
 
 const app = express();
 
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.get('/api/salud', (req, res) => res.json({ estado: 'ok' }));

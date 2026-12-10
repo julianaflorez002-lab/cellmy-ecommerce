@@ -58,7 +58,7 @@ async function mostrarDetalle(id) {
 
   const lista = crear('ul', 'productos');
   p.items.forEach((i) => {
-    const nombre = [i.nombre, i.color, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ');
+    const nombre = [i.nombre, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ');
     lista.append(crear('li', '', `${i.cantidad} × ${nombre} · ${formatoCop.format(i.subtotal)}`));
   });
   bloque.append(lista);

@@ -2,7 +2,7 @@ const formato = formatoCop;
 let varianteElegida = null;
 
 function etiquetaVariante(v) {
-  return [v.color, v.almacenamiento, v.pulgadas].filter(Boolean).join(' · ') || v.sku;
+  return [v.almacenamiento, v.pulgadas].filter(Boolean).join(' · ') || v.sku;
 }
 
 function mostrarError(mensaje_) {
@@ -13,7 +13,14 @@ function render(p) {
   const detalle = document.getElementById('detalle');
   document.title = `Cellmy · ${p.nombre}`;
 
-  const columnaFoto = crear('div', 'foto', 'Foto principal');
+  const columnaFoto = crear('div', 'foto');
+  const principal = (p.imagenes || [])[0];
+  if (principal) {
+    const img = crear('img'); img.src = '/api/imagenes/' + principal.id; img.alt = p.nombre;
+    columnaFoto.append(img);
+  } else {
+    columnaFoto.textContent = 'Foto principal';
+  }
   const info = crear('div', '');
   const precio = crear('p', 'precio-grande', '');
   const anterior = crear('p', 'precio-anterior-bloque', '');

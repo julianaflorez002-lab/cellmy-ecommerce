@@ -1,11 +1,22 @@
 const contenido = document.getElementById('contenido');
+const WHATSAPP = '573203157945';
 let direcciones = [];
 let carrito = null;
+
+const MEDIOS = {
+  transferencia: { titulo: 'Transferencia bancaria', texto: 'Un asesor te envía la cuenta por WhatsApp.' },
+  addi: { titulo: 'Addi', texto: 'Financia tu compra a cuotas. Un asesor te guía por WhatsApp.' },
+  tarjeta_pse: { titulo: 'Tarjeta o PSE', texto: 'Un asesor te envía el enlace de pago por WhatsApp.' },
+};
+
+function nombreItem(i) {
+  return [i.nombre, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ');
+}
 
 function pintarResumen() {
   const resumen = crear('aside', 'resumen-box');
   resumen.append(crear('h2', '', 'Resumen del pedido'));
-  carrito.items.forEach((i) => resumen.append(crear('p', '', `${i.cantidad} × ${[i.nombre, i.color, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ')}`)));
+  carrito.items.forEach((i) => resumen.append(crear('p', '', `${i.cantidad} × ${nombreItem(i)}`)));
   resumen.append(crear('p', '', 'Subtotal: ' + formatoCop.format(carrito.total)));
   resumen.append(crear('p', 'sku', 'El envío lo pagas al recibir tu paquete y no se incluye en este pago.'));
   return resumen;
@@ -61,16 +72,16 @@ function pintarFormulario() {
   bloqueDoc.append(crear('label', '', 'Tipo de documento '), tipo, crear('label', '', 'Número de documento '), numero);
 
   const bloquePago = crear('fieldset');
-  bloquePago.append(crear('legend', '', 'Método de pago'));
-  [['wompi', 'Wompi', 'Tarjeta, PSE o botón bancario. Serás redirigido al entorno seguro de Wompi.'],
-   ['addi', 'Addi', 'Financia tu compra a cuotas.']].forEach(([valor, titulo, texto], i) => {
+  bloquePago.append(crear('legend', '', 'Medio de pago'));
+  Object.entries(MEDIOS).forEach(([valor, info], i) => {
     const label = crear('label', 'opcion');
     const radio = crear('input'); radio.type = 'radio'; radio.name = 'medio_pago'; radio.value = valor; radio.required = true; radio.checked = i === 0;
-    label.append(radio, crear('strong', '', titulo + ' · '), crear('span', '', texto));
+    label.append(radio, crear('strong', '', info.titulo + ' · '), crear('span', '', info.texto));
     bloquePago.append(label);
   });
+  bloquePago.append(crear('p', 'sku', 'El pago se confirma con un asesor de la tienda por WhatsApp. Tu pedido queda reservado mientras se confirma.'));
 
-  const enviar = crear('button', 'boton-principal', 'Confirmar y pagar');
+  const enviar = crear('button', 'boton-principal', 'Confirmar pedido');
   enviar.type = 'submit';
   form.append(bloqueDir, bloqueDoc, bloquePago, enviar);
 
@@ -80,7 +91,7 @@ function pintarFormulario() {
     enviar.disabled = true;
     try {
       const pedido = await api('/pedidos', { metodo: 'POST', cuerpo: datos });
-      confirmacion(pedido);
+      confirmacion(pedido, datos.medio_pago);
     } catch (err) {
       enviar.disabled = false;
       if (err.status === 401) return location.href = '/login.html?volver=checkout.html';
@@ -93,15 +104,29 @@ function pintarFormulario() {
   contenido.replaceChildren(grid);
 }
 
-function confirmacion(pedido) {
-  const texto = pedido.estado === 'pagado'
-    ? `Tu pago fue aprobado. Pedido #${pedido.id_pedido} por ${formatoCop.format(pedido.total)}.`
-    : `Tu pedido #${pedido.id_pedido} quedó pendiente de pago.`;
-  const enlace = crear('a', 'boton-principal', 'Ver el seguimiento de mi pedido');
-  enlace.href = '/pedidos.html?id=' + pedido.id_pedido;
-  contenido.replaceChildren(crear('div', 'confirmacion', ''), enlace);
-  contenido.firstChild.append(crear('h2', '', '¡Gracias por tu compra!'), crear('p', '', texto));
+function enlaceWhatsApp(pedido, medio) {
+  const lineas = carrito.items.map((i) => `- ${i.cantidad} x ${nombreItem(i)}`).join('\n');
+  const texto = `Hola, quiero confirmar mi pedido #${pedido.id_pedido} en Cellmy.\n${lineas}\n` +
+    `Total de productos: ${formatoCop.format(pedido.total)} (el envío lo pago al recibir).\n` +
+    `Medio de pago: ${MEDIOS[medio] ? MEDIOS[medio].titulo : medio}.\n` +
+    `¿Me muestran los colores disponibles de cada producto?`;
+  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
+}
+
+function confirmacion(pedido, medio) {
+  const url = enlaceWhatsApp(pedido, medio);
+  const bloque = crear('div', 'confirmacion');
+  bloque.append(
+    crear('h2', '', `¡Pedido #${pedido.id_pedido} registrado!`),
+    crear('p', '', 'Tu pedido quedó pendiente de pago. Te llevamos a WhatsApp para que un asesor te muestre los colores disponibles y te indique cómo pagar.'),
+  );
+  const enlace = crear('a', 'boton-principal', 'Continuar en WhatsApp');
+  enlace.href = url;
+  const seguimiento = crear('a', 'boton-secundario', 'Ver mis pedidos');
+  seguimiento.href = '/pedidos.html';
+  contenido.replaceChildren(bloque, enlace, crear('p', ''), seguimiento);
   actualizarCabecera();
+  setTimeout(() => { location.href = url; }, 2500);
 }
 
 async function cargar() {

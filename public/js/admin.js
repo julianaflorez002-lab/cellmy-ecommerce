@@ -279,10 +279,51 @@ async function formularioProducto(idProducto) {
     }
   });
 
+  // Fotos: se guardan en la base de datos; el navegador las reduce antes de subirlas
+  const seccionFotos = crear('div', 'adm-fotos');
+  seccionFotos.append(crear('h3', '', 'Fotos del producto'));
+  if (!idProducto) {
+    seccionFotos.append(crear('p', 'sku', 'Guarda el producto primero. Después podrás agregar sus fotos desde Editar.'));
+  } else {
+    const galeria = crear('div', 'adm-galeria');
+    (d.imagenes || []).forEach((img) => {
+      const caja = crear('div', 'adm-foto-caja');
+      const im = crear('img'); im.src = '/api/imagenes/' + img.id; im.alt = '';
+      const acciones = crear('div', 'adm-acciones');
+      const ppal = crear('button', 'adm-accion', img.principal ? 'Principal' : 'Marcar principal');
+      ppal.type = 'button'; ppal.disabled = img.principal;
+      ppal.addEventListener('click', async () => {
+        try { await admin(`/admin/imagenes/${img.id}/principal`, { metodo: 'PATCH' }); pintarEn(app, await formularioProducto(idProducto)); }
+        catch (err) { mensaje(aviso, err.message); }
+      });
+      const borrar = crear('button', 'adm-accion', 'Eliminar');
+      borrar.type = 'button';
+      borrar.addEventListener('click', async () => {
+        if (!confirm('¿Eliminar esta foto?')) return;
+        try { await admin(`/admin/imagenes/${img.id}`, { metodo: 'DELETE' }); pintarEn(app, await formularioProducto(idProducto)); }
+        catch (err) { mensaje(aviso, err.message); }
+      });
+      acciones.append(ppal, borrar);
+      caja.append(im, acciones);
+      galeria.append(caja);
+    });
+    const entrada = crear('input'); entrada.type = 'file'; entrada.accept = 'image/jpeg,image/png,image/webp';
+    entrada.addEventListener('change', async () => {
+      const archivo = entrada.files[0];
+      if (!archivo) return;
+      try {
+        const imagen = await comprimirImagen(archivo);
+        await admin(`/admin/productos/${idProducto}/imagenes`, { metodo: 'POST', cuerpo: { imagen } });
+        pintarEn(app, await formularioProducto(idProducto));
+      } catch (err) { mensaje(aviso, err.message); }
+    });
+    seccionFotos.append(galeria, crear('span', 'adm-etiqueta', 'Agregar foto (JPG, PNG o WebP)'), entrada);
+  }
+
   const botonera = crear('div', 'adm-barra');
   botonera.append(guardar, cancelar);
   form.append(titulo, datosGenerales, proveedoresBox,
-    crear('h3', '', 'Variantes (color, almacenamiento y stock)'), cuerpoVariantes, agregar, aviso, botonera);
+    crear('h3', '', 'Variantes (color, almacenamiento y stock)'), cuerpoVariantes, agregar, seccionFotos, aviso, botonera);
   return [form];
 }
 
@@ -307,7 +348,7 @@ async function vistaProveedores() {
 async function vistaPedidos() {
   const barra = crear('div', 'adm-barra');
   const filtro = crear('select');
-  [['', 'Todos los estados'], ['pagado', 'Pagado'], ['en_proceso', 'En proceso'], ['enviado', 'Enviado'], ['entregado', 'Entregado']]
+  [['', 'Todos los estados'], ['pendiente', 'Pendiente de pago'], ['pagado', 'Pagado'], ['en_proceso', 'En proceso'], ['enviado', 'Enviado'], ['entregado', 'Entregado']]
     .forEach(([v, t]) => { const o = crear('option', '', t); o.value = v; filtro.append(o); });
   barra.append(filtro);
   const contenedor = crear('div');
@@ -317,7 +358,17 @@ async function vistaPedidos() {
     const filas = datos.map((p) => {
       const celda = crear('div');
       const siguiente = SIGUIENTE[p.estado];
-      if (siguiente) {
+      if (p.estado === 'pendiente') {
+        const confirmar = crear('button', 'adm-accion', 'Confirmar pago');
+        confirmar.addEventListener('click', async () => {
+          if (!confirm('¿Confirmas que recibiste el pago de este pedido? Se descontará el stock.')) return;
+          try {
+            await admin(`/admin/pedidos/${p.id}/confirmar-pago`, { metodo: 'PATCH' });
+            cargar();
+          } catch (err) { alert(err.message); }
+        });
+        celda.append(confirmar);
+      } else if (siguiente) {
         const accion = crear('button', 'adm-accion', 'Marcar como ' + ETIQUETA_ESTADO[siguiente].toLowerCase());
         accion.addEventListener('click', async () => {
           try {
@@ -450,3 +501,23 @@ salirBtn.addEventListener('click', () => {
 });
 window.addEventListener('hashchange', render);
 render();
+
+
+// Reduce la foto a un máximo de 900 px y la convierte a JPG para que pese poco
+function comprimirImagen(archivo, maxLado = 900) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.width * escala);
+      lienzo.height = Math.round(img.height * escala);
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      URL.revokeObjectURL(url);
+      resolve(lienzo.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen.')); };
+    img.src = url;
+  });
+}

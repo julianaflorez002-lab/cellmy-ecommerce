@@ -3,6 +3,25 @@ const pool = require('../db');
 
 const router = express.Router();
 
+// Añade a cada producto el id de su foto principal (o null si no tiene)
+async function conFotoPrincipal(productos) {
+  if (!productos.length) return productos;
+  const { rows } = await pool.query('SELECT id_producto, id_imagen FROM imagen_producto WHERE principal = TRUE');
+  const mapa = Object.fromEntries(rows.map((r) => [r.id_producto, r.id_imagen]));
+  return productos.map((p) => ({ ...p, imagen_id: mapa[p.id] || null }));
+}
+
+// Sirve la foto guardada en la base de datos
+router.get('/imagenes/:id(\\d+)', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query('SELECT contenido, tipo FROM imagen_producto WHERE id_imagen = $1', [Number(req.params.id)]);
+    if (!rows.length || !rows[0].contenido) return res.status(404).end();
+    res.set('Content-Type', rows[0].tipo);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.send(rows[0].contenido);
+  } catch (err) { next(err); }
+});
+
 const entero = (valor) => (valor === undefined || valor === '' ? null : Number.parseInt(valor, 10));
 const decimal = (valor) => (valor === undefined || valor === '' ? null : Number.parseFloat(valor));
 
@@ -59,7 +78,7 @@ router.get('/productos', async (req, res, next) => {
       total: rows.length ? Number(rows[0].total) : 0,
       pagina,
       limite,
-      productos: rows.map(({ total, ...producto }) => producto),
+      productos: await conFotoPrincipal(rows.map(({ total, ...producto }) => producto)),
     });
   } catch (err) {
     next(err);
@@ -112,7 +131,9 @@ router.get('/productos/:id', async (req, res, next) => {
       [id]
     );
 
-    res.json({ ...producto.rows[0], variantes: variantes.rows });
+    const imagenes = await pool.query(
+      'SELECT id_imagen AS id, principal FROM imagen_producto WHERE id_producto = $1 ORDER BY principal DESC, orden, id_imagen', [id]);
+    res.json({ ...producto.rows[0], variantes: variantes.rows, imagenes: imagenes.rows });
   } catch (err) {
     next(err);
   }

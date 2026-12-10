@@ -1,7 +1,7 @@
 const contenido = document.getElementById('contenido');
 
 function nombreVariante(i) {
-  return [i.nombre, i.color, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ');
+  return [i.nombre, i.almacenamiento, i.pulgadas].filter(Boolean).join(' · ');
 }
 
 function renderItems(carrito) {

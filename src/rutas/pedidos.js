@@ -1,14 +1,13 @@
 const express = require('express');
 const pool = require('../db');
 const { requiere } = require('../servicios/sesion');
-const { crearTransaccionPago, solicitarFinanciacionAddi } = require('../servicios/integraciones');
-const { confirmarPago } = require('../servicios/pagos_confirmacion');
+const { solicitarFinanciacionAddi } = require('../servicios/integraciones');
 
 const router = express.Router();
 const auth = requiere('cliente');
 
 const TIPOS_DOCUMENTO = ['Cédula de ciudadanía', 'Cédula de extranjería', 'NIT', 'Pasaporte'];
-const MEDIOS = ['wompi', 'addi'];
+const MEDIOS = ['transferencia', 'addi', 'tarjeta_pse'];
 
 // Checkout: crea el pedido a partir del carrito. Todo ocurre en una sola transacción.
 router.post('/pedidos', auth, async (req, res, next) => {
@@ -65,10 +64,10 @@ router.post('/pedidos', auth, async (req, res, next) => {
       );
     }
 
-    const transaccion = crearTransaccionPago({ idPedido, monto: total });
+    // El pago lo confirma un asesor por WhatsApp y el administrador lo registra en el panel
     await db.query(
       'INSERT INTO pago (id_pedido, monto, estado, referencia_pasarela) VALUES ($1, $2, $3, $4)',
-      [idPedido, total, 'pendiente', transaccion.referencia]
+      [idPedido, total, 'pendiente', `WA-${idPedido}`]
     );
 
     if (medio_pago === 'addi') {
@@ -79,10 +78,11 @@ router.post('/pedidos', auth, async (req, res, next) => {
       );
     }
 
-    // Con PAGO_MODO=simulado el pago se aprueba al momento. Con Wompi real lo confirma el webhook.
-    if (process.env.PAGO_MODO === 'simulado') {
-      await confirmarPago(db, idPedido);
-    }
+    // El carrito se vacía al crear el pedido; el stock se descuenta cuando el administrador confirma el pago
+    await db.query(
+      'DELETE FROM item_carrito WHERE id_carrito IN (SELECT id_carrito FROM carrito WHERE id_cliente = $1)',
+      [req.usuario.id]
+    );
 
     await db.query('COMMIT');
     const estado = await db.query('SELECT estado FROM pedido WHERE id_pedido = $1', [idPedido]);

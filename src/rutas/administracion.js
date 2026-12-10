@@ -246,7 +246,9 @@ router.get('/admin/productos/:id(\\d+)', auth, async (req, res, next) => {
       `SELECT id_variante AS id, sku, color, capacidad_almacenamiento, tamano_pulgadas,
               precio_adicional::float8 AS precio_adicional, stock, codigo_siigo
          FROM variante_producto WHERE id_producto = $1 ORDER BY sku`, [Number(req.params.id)]);
-    res.json({ ...rows[0], variantes: variantes.rows });
+    const imagenes = await pool.query(
+      'SELECT id_imagen AS id, principal FROM imagen_producto WHERE id_producto = $1 ORDER BY principal DESC, orden, id_imagen', [Number(req.params.id)]);
+    res.json({ ...rows[0], variantes: variantes.rows, imagenes: imagenes.rows });
   } catch (err) { next(err); }
 });
 
@@ -280,6 +282,81 @@ router.put('/admin/productos/:id(\\d+)', auth, async (req, res, next) => {
     await db.query('ROLLBACK');
     const e = mapearErrorDuplicado(err);
     if (e.status) return res.status(e.status).json({ error: e.mensaje });
+    next(err);
+  } finally { db.release(); }
+});
+
+// ---------- Fotos de producto ----------
+const MAX_FOTO_BYTES = 300 * 1024;
+const MAX_FOTOS_PRODUCTO = 6;
+
+router.post('/admin/productos/:id(\\d+)/imagenes', auth, async (req, res, next) => {
+  try {
+    const idProducto = Number(req.params.id);
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.imagen || ''));
+    if (!m) return res.status(400).json({ error: 'Formato de imagen no válido. Usa JPG, PNG o WebP.' });
+    const contenido = Buffer.from(m[2], 'base64');
+    if (contenido.length > MAX_FOTO_BYTES) return res.status(400).json({ error: 'La imagen supera 300 KB. Usa una foto más pequeña.' });
+    const existe = await pool.query('SELECT 1 FROM producto WHERE id_producto = $1', [idProducto]);
+    if (!existe.rows.length) return res.status(404).json({ error: 'Producto no encontrado' });
+    const conteo = (await pool.query('SELECT COUNT(*)::int AS n FROM imagen_producto WHERE id_producto = $1', [idProducto])).rows[0].n;
+    if (conteo >= MAX_FOTOS_PRODUCTO) return res.status(400).json({ error: `Un producto puede tener hasta ${MAX_FOTOS_PRODUCTO} fotos.` });
+    const principal = conteo === 0 || req.body.principal === true;
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN');
+      if (principal) await db.query('UPDATE imagen_producto SET principal = FALSE WHERE id_producto = $1', [idProducto]);
+      const r = await db.query(
+        `INSERT INTO imagen_producto (id_producto, url, tipo, contenido, orden, principal)
+         VALUES ($1, NULL, $2, $3, $4, $5) RETURNING id_imagen AS id, principal`,
+        [idProducto, m[1], contenido, conteo + 1, principal]);
+      await db.query('COMMIT');
+      res.status(201).json(r.rows[0]);
+    } catch (err) {
+      await db.query('ROLLBACK');
+      throw err;
+    } finally { db.release(); }
+  } catch (err) { next(err); }
+});
+
+router.patch('/admin/imagenes/:id(\\d+)/principal', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    const f = await db.query('SELECT id_producto FROM imagen_producto WHERE id_imagen = $1', [id]);
+    if (!f.rows.length) return res.status(404).json({ error: 'Foto no encontrada' });
+    await db.query('BEGIN');
+    await db.query('UPDATE imagen_producto SET principal = FALSE WHERE id_producto = $1', [f.rows[0].id_producto]);
+    await db.query('UPDATE imagen_producto SET principal = TRUE WHERE id_imagen = $1', [id]);
+    await db.query('COMMIT');
+    res.json({ id, principal: true });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    next(err);
+  } finally { db.release(); }
+});
+
+router.delete('/admin/imagenes/:id(\\d+)', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const id = Number(req.params.id);
+    await db.query('BEGIN');
+    const borrada = await db.query('DELETE FROM imagen_producto WHERE id_imagen = $1 RETURNING id_producto, principal', [id]);
+    if (!borrada.rows.length) {
+      await db.query('ROLLBACK');
+      return res.status(404).json({ error: 'Foto no encontrada' });
+    }
+    // Si se borró la principal, otra foto del producto pasa a ser la principal
+    if (borrada.rows[0].principal) {
+      await db.query(
+        `UPDATE imagen_producto SET principal = TRUE WHERE id_imagen = (
+           SELECT id_imagen FROM imagen_producto WHERE id_producto = $1 ORDER BY orden, id_imagen LIMIT 1)`,
+        [borrada.rows[0].id_producto]);
+    }
+    await db.query('COMMIT');
+    res.json({ id, eliminada: true });
+  } catch (err) {
+    await db.query('ROLLBACK');
     next(err);
   } finally { db.release(); }
 });

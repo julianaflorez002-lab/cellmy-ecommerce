@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test --test-concurrency=1 test/compra.test.js test/recuperacion.test.js test/productos.test.js"
+    "test": "node --test --test-concurrency=1 test/compra.test.js test/recuperacion.test.js test/productos.test.js test/imagenes.test.js"
   },
   "engines": {
     "node": ">=20"

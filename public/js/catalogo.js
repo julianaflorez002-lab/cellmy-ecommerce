@@ -11,7 +11,12 @@ function tarjeta(p) {
     const descuento = Math.floor((1 - p.precio_desde / p.precio_anterior) * 100);
     foto.append(crear('span', 'descuento', `-${descuento}%`));
   }
-  foto.append(crear('span', 'foto-texto', 'Foto'));
+  if (p.imagen_id) {
+    const img = crear('img'); img.src = '/api/imagenes/' + p.imagen_id; img.alt = p.nombre; img.loading = 'lazy';
+    foto.append(img);
+  } else {
+    foto.append(crear('span', 'foto-texto', 'Foto'));
+  }
 
   const precios = crear('div', 'precios');
   precios.append(crear('span', 'precio', formatoCop.format(p.precio_desde)));

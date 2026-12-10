@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../db');
 const { firmar, requiere } = require('../servicios/sesion');
 const { emitirFacturaSiigo } = require('../servicios/integraciones');
+const { confirmarPago } = require('../servicios/pagos_confirmacion');
 
 const router = express.Router();
 
@@ -80,6 +81,38 @@ router.patch('/admin/pedidos/:id/estado', auth, async (req, res, next) => {
     await db.query('COMMIT');
     const { rows } = await pool.query('SELECT id_pedido AS id, estado, numero_guia FROM pedido WHERE id_pedido = $1', [id]);
     res.json(rows[0]);
+  } catch (err) {
+    await db.query('ROLLBACK');
+    if (err.status) return res.status(err.status).json({ error: err.mensaje });
+    next(err);
+  } finally {
+    db.release();
+  }
+});
+
+// Confirmar el pago recibido por WhatsApp: aprueba el pedido y descuenta el stock
+router.patch('/admin/pedidos/:id/confirmar-pago', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    await db.query('BEGIN');
+    const actual = await db.query('SELECT estado FROM pedido WHERE id_pedido = $1 FOR UPDATE', [id]);
+    if (!actual.rows.length) throw Object.assign(new Error(), { status: 404, mensaje: 'Pedido no encontrado' });
+    if (actual.rows[0].estado !== 'pendiente') {
+      throw Object.assign(new Error(), { status: 409, mensaje: 'Solo se puede confirmar el pago de pedidos pendientes' });
+    }
+    const detalle = await db.query(
+      `SELECT d.cantidad, v.stock, v.sku FROM detalle_pedido d
+         JOIN variante_producto v ON v.id_variante = d.id_variante
+        WHERE d.id_pedido = $1 FOR UPDATE OF v`, [id]);
+    for (const d of detalle.rows) {
+      if (d.stock < d.cantidad) {
+        throw Object.assign(new Error(), { status: 409, mensaje: `Sin stock suficiente para ${d.sku}. Disponibles: ${d.stock}` });
+      }
+    }
+    await confirmarPago(db, id);
+    await db.query('COMMIT');
+    res.json({ id, estado: 'pagado' });
   } catch (err) {
     await db.query('ROLLBACK');
     if (err.status) return res.status(err.status).json({ error: err.mensaje });

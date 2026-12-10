@@ -53,16 +53,23 @@ test('el carrito no permite más unidades que el stock', async () => {
   assert.equal(r.status, 409);
 });
 
-test('la compra descuenta el stock, vacía el carrito y queda pagada', async () => {
+test('la compra queda pendiente de pago, reserva el carrito y no descuenta stock todavía', async () => {
   const antes = (await pool.query('SELECT stock FROM variante_producto WHERE id_variante = 1')).rows[0].stock;
   const r = await pedir(srv.base, '/api/pedidos', { metodo: 'POST', token: clienteToken,
-    cuerpo: { id_direccion: idDireccion, tipo_documento: 'Cédula de ciudadanía', numero_documento: '1023456789', medio_pago: 'wompi' } });
+    cuerpo: { id_direccion: idDireccion, tipo_documento: 'Cédula de ciudadanía', numero_documento: '1023456789', medio_pago: 'transferencia' } });
   assert.equal(r.status, 201);
-  assert.equal(r.datos.estado, 'pagado');
+  assert.equal(r.datos.estado, 'pendiente');
   const despues = (await pool.query('SELECT stock FROM variante_producto WHERE id_variante = 1')).rows[0].stock;
-  assert.equal(despues, antes - 2);
+  assert.equal(despues, antes);
   const carrito = await pedir(srv.base, '/api/carrito', { token: clienteToken });
   assert.equal(carrito.datos.items.length, 0);
+});
+
+test('un medio de pago no válido se rechaza', async () => {
+  await pedir(srv.base, '/api/carrito/items', { metodo: 'POST', token: clienteToken, cuerpo: { id_variante: 1, cantidad: 1 } });
+  const r = await pedir(srv.base, '/api/pedidos', { metodo: 'POST', token: clienteToken,
+    cuerpo: { id_direccion: idDireccion, tipo_documento: 'NIT', numero_documento: '900123456', medio_pago: 'otro' } });
+  assert.equal(r.status, 400);
 });
 
 test('un cliente no puede entrar al panel administrativo', async () => {
@@ -76,6 +83,16 @@ test('el administrador avanza el pedido en orden y no puede saltar etapas', asyn
   adminToken = login.datos.token;
   const { rows } = await pool.query('SELECT MAX(id_pedido) AS id FROM pedido');
   const id = rows[0].id;
+
+  // El administrador confirma el pago recibido por WhatsApp: ahora sí se descuenta el stock
+  const stockAntes = (await pool.query('SELECT stock FROM variante_producto WHERE id_variante = 1')).rows[0].stock;
+  const conf = await pedir(srv.base, `/api/admin/pedidos/${id}/confirmar-pago`, { metodo: 'PATCH', token: adminToken });
+  assert.equal(conf.status, 200);
+  assert.equal(conf.datos.estado, 'pagado');
+  const stockDespues = (await pool.query('SELECT stock FROM variante_producto WHERE id_variante = 1')).rows[0].stock;
+  assert.equal(stockDespues, stockAntes - 2); // el pedido de prueba tiene 2 unidades
+  const dobleConfirmacion = await pedir(srv.base, `/api/admin/pedidos/${id}/confirmar-pago`, { metodo: 'PATCH', token: adminToken });
+  assert.equal(dobleConfirmacion.status, 409);
 
   const salto = await pedir(srv.base, `/api/admin/pedidos/${id}/estado`, { metodo: 'PATCH', token: adminToken, cuerpo: { estado: 'enviado' } });
   assert.equal(salto.status, 409);
