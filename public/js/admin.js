@@ -380,8 +380,21 @@ async function vistaPedidos() {
       } else {
         celda.append(crear('span', 'adm-vacio', 'Sin acciones'));
       }
+      const guia = crear('div', 'adm-guia');
+      const campoGuia = crear('input'); campoGuia.type = 'text'; campoGuia.maxLength = 40; campoGuia.placeholder = 'Ej: IR-00000123';
+      campoGuia.value = p.numero_guia || '';
+      const guardarGuia = crear('button', 'adm-accion', 'Guardar');
+      const pendiente = p.estado === 'pendiente';
+      campoGuia.disabled = pendiente; guardarGuia.disabled = pendiente;
+      guardarGuia.addEventListener('click', async () => {
+        try {
+          await admin(`/admin/pedidos/${p.id}/guia`, { metodo: 'PATCH', cuerpo: { numero_guia: campoGuia.value.trim() } });
+          cargar();
+        } catch (err) { alert(err.message); }
+      });
+      guia.append(campoGuia, guardarGuia);
       return ['#' + p.id, new Date(p.fecha_pedido).toLocaleDateString('es-CO'), p.cliente, formatoCop.format(p.total),
-        p.medio_pago || '—', badge(p.estado), p.numero_guia || '—', celda];
+        p.medio_pago || '—', badge(p.estado), guia, celda];
     });
     pintarEn(contenedor, [datos.length
       ? tabla(['Pedido', 'Fecha', 'Cliente', 'Total', 'Pago', 'Estado', 'Guía', 'Acción'], filas)

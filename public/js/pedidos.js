@@ -2,7 +2,8 @@ const contenido = document.getElementById('contenido');
 const ETAPAS = [['pagado', 'Pagado'], ['en_proceso', 'En proceso'], ['enviado', 'Enviado'], ['entregado', 'Entregado']];
 const ORDEN = ['pendiente', 'pagado', 'en_proceso', 'enviado', 'entregado'];
 
-document.getElementById('salir').addEventListener('click', () => cerrarSesion());
+const botonSalir = document.getElementById('salir');
+if (botonSalir) botonSalir.addEventListener('click', () => cerrarSesion());
 
 function lineaDeTiempo(estado) {
   const posicion = ORDEN.indexOf(estado);

@@ -73,7 +73,7 @@ router.patch('/admin/pedidos/:id/estado', auth, async (req, res, next) => {
       );
     }
     if (nuevo === 'enviado') {
-      await db.query("UPDATE pedido SET numero_guia = 'IR-' || LPAD($1::text, 8, '0') WHERE id_pedido = $1", [id]);
+      await db.query("UPDATE pedido SET numero_guia = COALESCE(numero_guia, 'IR-' || LPAD($1::text, 8, '0')) WHERE id_pedido = $1", [id]);
       await db.query("UPDATE factura_siigo SET estado_envio = 'enviada', fecha_envio = NOW() WHERE id_pedido = $1", [id]);
     }
 
@@ -120,6 +120,20 @@ router.patch('/admin/pedidos/:id/confirmar-pago', auth, async (req, res, next) =
   } finally {
     db.release();
   }
+});
+
+// Guía de envío escrita por el administrador (Inter Rapidísimo)
+router.patch('/admin/pedidos/:id/guia', auth, async (req, res, next) => {
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    const guia = String(req.body?.numero_guia || '').trim();
+    if (guia.length < 3 || guia.length > 40) return res.status(400).json({ error: 'La guía debe tener entre 3 y 40 caracteres' });
+    const r = await pool.query(
+      "UPDATE pedido SET numero_guia = $2 WHERE id_pedido = $1 AND estado <> 'pendiente' RETURNING id_pedido AS id, numero_guia",
+      [id, guia]);
+    if (!r.rows.length) return res.status(409).json({ error: 'El pedido no existe o aún está pendiente de pago' });
+    res.json(r.rows[0]);
+  } catch (err) { next(err); }
 });
 
 module.exports = router;

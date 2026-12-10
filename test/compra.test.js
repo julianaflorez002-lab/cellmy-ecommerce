@@ -111,3 +111,12 @@ test('el cliente ve el estado final de su pedido', async () => {
   assert.equal(r.status, 200);
   assert.equal(r.datos[0].estado, 'entregado');
 });
+
+test('el administrador escribe la guía y el cliente la ve en su pedido', async () => {
+  const { rows } = await pool.query('SELECT MAX(id_pedido) AS id FROM pedido');
+  const id = rows[0].id;
+  const r = await pedir(srv.base, `/api/admin/pedidos/${id}/guia`, { metodo: 'PATCH', token: adminToken, cuerpo: { numero_guia: 'IR-99887766' } });
+  assert.equal(r.status, 200);
+  const cliente = await pedir(srv.base, `/api/pedidos/${id}`, { token: clienteToken });
+  assert.equal(cliente.datos.numero_guia, 'IR-99887766');
+});

@@ -126,7 +126,7 @@ function confirmacion(pedido, medio) {
   seguimiento.href = '/pedidos.html';
   contenido.replaceChildren(bloque, enlace, crear('p', ''), seguimiento);
   actualizarCabecera();
-  setTimeout(() => { location.href = url; }, 2500);
+  setTimeout(() => { location.href = url; }, 1200);
 }
 
 async function cargar() {
