@@ -254,10 +254,6 @@ legend { font-weight: 700; padding: 0 6px; }
   font-size: 11px; font-weight: 700; padding: 6px 12px; border-radius: 12px; text-transform: uppercase;
 }
 .hero .boton-principal { display: inline-block; margin-top: 18px; padding: 12px 22px; text-decoration: none; }
-.hero-foto {
-  height: 220px; border-radius: 12px; background: #1f3a3a; color: #8fb5b0;
-  display: flex; align-items: center; justify-content: center; font-size: 14px;
-}
 
 .categorias { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 40px 0; }
 .tile {
@@ -506,3 +502,6 @@ a.boton-principal:focus-visible, a.boton-secundario:focus-visible, button:focus-
   outline: 3px solid rgba(0, 224, 211, 0.55); outline-offset: 3px;
 }
 button.boton-principal:disabled, a.boton-principal[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+.adm-accion.adm-peligro { color: var(--error); border-color: #fecaca; }
+.adm-accion.adm-peligro:hover:not(:disabled) { background: #fef2f2; border-color: var(--error); color: var(--error); }

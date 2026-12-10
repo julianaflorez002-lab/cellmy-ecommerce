@@ -148,7 +148,13 @@ async function vistaProductos() {
           cargar(buscar.value.trim());
         } catch (err) { alert(err.message); }
       });
-      acciones.append(editar, cambiar);
+      const eliminarProducto = crear('button', 'adm-accion adm-peligro', 'Eliminar');
+      eliminarProducto.addEventListener('click', async () => {
+        if (!confirm(`¿Eliminar "${p.nombre}"? Esta acción no se puede deshacer.`)) return;
+        try { await admin(`/admin/productos/${p.id}`, { metodo: 'DELETE' }); cargar(buscar.value.trim()); }
+        catch (err) { alert(err.message); }
+      });
+      acciones.append(editar, cambiar, eliminarProducto);
       const stock = p.stock === 0 ? 'Sin stock' : String(p.stock);
       return [p.nombre, p.categoria, String(p.variantes), stock, p.proveedores || '—', formatoCop.format(p.precio), badge(p.estado), acciones];
     });
@@ -393,6 +399,13 @@ async function vistaPedidos() {
         } catch (err) { alert(err.message); }
       });
       guia.append(campoGuia, guardarGuia);
+      const eliminarPedido = crear('button', 'adm-accion adm-peligro', 'Eliminar');
+      eliminarPedido.addEventListener('click', async () => {
+        if (!confirm(`¿Eliminar el pedido #${p.id}? Si ya descontó stock, se devuelve al inventario.`)) return;
+        try { await admin(`/admin/pedidos/${p.id}`, { metodo: 'DELETE' }); cargar(); }
+        catch (err) { alert(err.message); }
+      });
+      celda.append(eliminarPedido);
       return ['#' + p.id, new Date(p.fecha_pedido).toLocaleDateString('es-CO'), p.cliente, formatoCop.format(p.total),
         p.medio_pago || '—', badge(p.estado), guia, celda];
     });
