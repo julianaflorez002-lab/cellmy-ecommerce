@@ -473,3 +473,36 @@ button:disabled, .boton-principal:disabled { opacity: 0.5; cursor: not-allowed; 
 .enlace { min-height: 0; box-shadow: none; padding: 4px 0; border: none; background: none; }
 .adm-guia { display: flex; gap: 6px; align-items: center; }
 .adm-guia input { width: 140px; padding: 7px 10px; border: 1px solid var(--linea); border-radius: 8px; font-size: 13px; }
+
+/* ---------- Botones: diseño final (enlaces y botones) ---------- */
+a.boton-principal, button.boton-principal, a.boton-secundario, button.boton-secundario,
+.hero a.boton-principal, #aplicar {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 170px; min-height: 48px; padding: 14px 28px; margin: 4px 0;
+  border-radius: 12px; font-family: inherit; font-size: 15px; font-weight: 700; line-height: 1.2;
+  text-align: center; text-decoration: none; letter-spacing: 0.2px; cursor: pointer; box-sizing: border-box;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+a.boton-principal, button.boton-principal, .hero a.boton-principal, #aplicar {
+  background: linear-gradient(135deg, #00e0d3 0%, #00bfb4 100%);
+  border: none; color: #0a0a0a;
+  box-shadow: 0 6px 16px rgba(0, 224, 211, 0.30), inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+}
+a.boton-principal:hover, button.boton-principal:hover:not(:disabled), #aplicar:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(0, 224, 211, 0.42), inset 0 -2px 0 rgba(0, 0, 0, 0.08);
+  color: #0a0a0a; text-decoration: none;
+}
+a.boton-principal:active, button.boton-principal:active:not(:disabled) { transform: translateY(0); }
+a.boton-secundario, button.boton-secundario {
+  background: #ffffff; border: 2px solid #d6dede; color: #1a1f1f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+a.boton-secundario:hover, button.boton-secundario:hover:not(:disabled) {
+  border-color: #00e0d3; color: #0e7c7b; background: #f0fffe; transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(0, 224, 211, 0.18); text-decoration: none;
+}
+a.boton-principal:focus-visible, a.boton-secundario:focus-visible, button:focus-visible {
+  outline: 3px solid rgba(0, 224, 211, 0.55); outline-offset: 3px;
+}
+button.boton-principal:disabled, a.boton-principal[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
