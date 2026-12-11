@@ -333,20 +333,67 @@ async function formularioProducto(idProducto) {
   return [form];
 }
 
+// Formulario de alta reutilizable (se muestra con el botón "+ Nuevo")
+function formularioAlta(titulo_, campos, ruta) {
+  const form = crear('form', 'adm-form adm-form-alta');
+  form.style.display = 'none';
+  form.append(crear('h2', '', titulo_));
+  const entradas = {};
+  const grid = crear('div', 'adm-form-grid');
+  campos.forEach(([clave, etiqueta, requerido]) => {
+    const i = crear('input'); i.type = 'text'; i.required = !!requerido;
+    entradas[clave] = i;
+    grid.append(crear('label', 'adm-campo', etiqueta), i);
+  });
+  const aviso = crear('div');
+  const guardar = crear('button', 'boton-principal', 'Guardar');
+  guardar.type = 'submit';
+  const cancelar = crear('button', 'boton-secundario', 'Cancelar');
+  cancelar.type = 'button';
+  cancelar.addEventListener('click', () => { form.style.display = 'none'; });
+  const botonera = crear('div', 'adm-barra');
+  botonera.append(guardar, cancelar);
+  form.append(grid, aviso, botonera);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cuerpo = {};
+    Object.entries(entradas).forEach(([k, i]) => { cuerpo[k] = i.value.trim(); });
+    guardar.disabled = true;
+    try {
+      await admin(ruta, { metodo: 'POST', cuerpo });
+      render();
+    } catch (err) {
+      mensaje(aviso, err.message);
+      guardar.disabled = false;
+    }
+  });
+  return form;
+}
+
+function botonNuevo(texto, formulario) {
+  const boton = crear('button', 'boton-principal', texto);
+  boton.type = 'button';
+  boton.addEventListener('click', () => {
+    formulario.style.display = formulario.style.display === 'none' ? '' : 'none';
+  });
+  return boton;
+}
+
 async function vistaCategorias() {
   const datos = await admin('/admin/categorias');
-  const nuevo = crear('button', 'boton-principal', '+ Nueva categoría');
-  nuevo.disabled = true; nuevo.title = 'Próximamente';
-  return [crear('div', 'adm-barra adm-barra-derecha', ''), nuevo,
+  const alta = formularioAlta('Nueva categoría', [['nombre', 'Nombre', true], ['descripcion', 'Descripción', false]], '/admin/categorias');
+  return [crear('div', 'adm-barra adm-barra-derecha', ''), botonNuevo('+ Nueva categoría', alta), alta,
     tabla(['Nombre', 'Descripción', 'Productos', 'Estado'],
       datos.map((c) => [c.nombre, c.descripcion || '—', String(c.productos), badge('activo')]))];
 }
 
 async function vistaProveedores() {
   const datos = await admin('/admin/proveedores');
-  const nuevo = crear('button', 'boton-principal', '+ Nuevo proveedor');
-  nuevo.disabled = true; nuevo.title = 'Próximamente';
-  return [nuevo,
+  const alta = formularioAlta('Nuevo proveedor', [
+    ['nombre', 'Nombre', true], ['contacto', 'Persona de contacto', false],
+    ['telefono', 'Teléfono', false], ['correo', 'Correo', false],
+  ], '/admin/proveedores');
+  return [botonNuevo('+ Nuevo proveedor', alta), alta,
     tabla(['Nombre', 'Contacto', 'Teléfono', 'Correo', 'Productos', 'Estado'],
       datos.map((p) => [p.nombre, p.contacto || '—', p.telefono || '—', p.correo || '—', String(p.productos), badge(p.estado)]))];
 }

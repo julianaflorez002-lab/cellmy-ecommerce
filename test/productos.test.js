@@ -77,3 +77,21 @@ test('una variante ya vendida no se puede quitar', async () => {
   const r = await pedir(srv.base, `/api/admin/productos/${idProducto}`, { metodo: 'PUT', token, cuerpo: cambio });
   assert.equal(r.status, 409);
 });
+
+test('se puede eliminar un producto que nunca se vendió', async () => {
+  const r = await pedir(srv.base, '/api/admin/productos', { metodo: 'POST', token, cuerpo: { ...cuerpoValido(), referencia: `${ref}-DEL`, variantes: [{ sku: `${ref}-DEL`, stock: 1 }] } });
+  assert.equal(r.status, 201);
+  const borrar = await pedir(srv.base, `/api/admin/productos/${r.datos.id}`, { metodo: 'DELETE', token });
+  assert.equal(borrar.status, 200);
+});
+
+test('el administrador crea una categoría y un proveedor, y no se repite la categoría', async () => {
+  const cat = await pedir(srv.base, '/api/admin/categorias', { metodo: 'POST', token, cuerpo: { nombre: `Accesorios ${ref}`, descripcion: 'Prueba' } });
+  assert.equal(cat.status, 201);
+  const repetida = await pedir(srv.base, '/api/admin/categorias', { metodo: 'POST', token, cuerpo: { nombre: `Accesorios ${ref}` } });
+  assert.equal(repetida.status, 409);
+  const pr = await pedir(srv.base, '/api/admin/proveedores', { metodo: 'POST', token, cuerpo: { nombre: `Proveedor ${ref}`, correo: 'ventas@proveedor.com' } });
+  assert.equal(pr.status, 201);
+  const malo = await pedir(srv.base, '/api/admin/proveedores', { metodo: 'POST', token, cuerpo: { nombre: 'Prov', correo: 'no-es-correo' } });
+  assert.equal(malo.status, 400);
+});

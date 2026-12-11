@@ -136,4 +136,29 @@ router.patch('/admin/pedidos/:id/guia', auth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Eliminar un pedido. Si ya había descontado stock, lo devuelve al inventario.
+router.delete('/admin/pedidos/:id', auth, async (req, res, next) => {
+  const db = await pool.connect();
+  try {
+    const id = Number.parseInt(req.params.id, 10);
+    await db.query('BEGIN');
+    const pedido = await db.query('SELECT estado FROM pedido WHERE id_pedido = $1 FOR UPDATE', [id]);
+    if (!pedido.rows.length) throw Object.assign(new Error(), { status: 404, mensaje: 'Pedido no encontrado' });
+    if (['pagado', 'en_proceso', 'enviado', 'entregado'].includes(pedido.rows[0].estado)) {
+      await db.query(
+        `UPDATE variante_producto v SET stock = v.stock + d.cantidad
+           FROM detalle_pedido d WHERE d.id_variante = v.id_variante AND d.id_pedido = $1`, [id]);
+    }
+    await db.query('DELETE FROM pedido WHERE id_pedido = $1', [id]);
+    await db.query('COMMIT');
+    res.json({ id, eliminado: true });
+  } catch (err) {
+    await db.query('ROLLBACK');
+    if (err.status) return res.status(err.status).json({ error: err.mensaje });
+    next(err);
+  } finally {
+    db.release();
+  }
+});
+
 module.exports = router;

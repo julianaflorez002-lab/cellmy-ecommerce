@@ -361,4 +361,49 @@ router.delete('/admin/imagenes/:id(\\d+)', auth, async (req, res, next) => {
   } finally { db.release(); }
 });
 
+// Eliminar un producto que nunca se ha vendido (sus variantes, fotos y proveedores se borran con él)
+router.delete('/admin/productos/:id(\\d+)', auth, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const vendido = await pool.query(
+      'SELECT 1 FROM detalle_pedido d JOIN variante_producto v ON v.id_variante = d.id_variante WHERE v.id_producto = $1 LIMIT 1', [id]);
+    if (vendido.rows.length) {
+      return res.status(409).json({ error: 'El producto tiene pedidos. Desactívalo en lugar de eliminarlo.' });
+    }
+    const r = await pool.query('DELETE FROM producto WHERE id_producto = $1 RETURNING id_producto', [id]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Producto no encontrado' });
+    res.json({ id, eliminado: true });
+  } catch (err) { next(err); }
+});
+
+// ---------- Crear categorías y proveedores ----------
+router.post('/admin/categorias', auth, async (req, res, next) => {
+  try {
+    const nombre = String(req.body?.nombre || '').trim();
+    const descripcion = String(req.body?.descripcion || '').trim() || null;
+    if (nombre.length < 2) return res.status(400).json({ error: 'El nombre de la categoría es obligatorio' });
+    const r = await pool.query(
+      'INSERT INTO categoria (nombre, descripcion) VALUES ($1, $2) RETURNING id_categoria AS id, nombre', [nombre, descripcion]);
+    res.status(201).json(r.rows[0]);
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Ya existe una categoría con ese nombre' });
+    next(err);
+  }
+});
+
+router.post('/admin/proveedores', auth, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const nombre = String(b.nombre || '').trim();
+    const correo = String(b.correo || '').trim() || null;
+    if (nombre.length < 2) return res.status(400).json({ error: 'El nombre del proveedor es obligatorio' });
+    if (correo && !/^\S+@\S+\.\S+$/.test(correo)) return res.status(400).json({ error: 'El correo del proveedor no es válido' });
+    const r = await pool.query(
+      `INSERT INTO proveedor (nombre, contacto, telefono, correo, estado) VALUES ($1, $2, $3, $4, 'activo')
+       RETURNING id_proveedor AS id, nombre`,
+      [nombre, String(b.contacto || '').trim() || null, String(b.telefono || '').trim() || null, correo]);
+    res.status(201).json(r.rows[0]);
+  } catch (err) { next(err); }
+});
+
 module.exports = router;
