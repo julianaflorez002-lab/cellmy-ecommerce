@@ -65,3 +65,16 @@ test('un cliente no puede subir fotos', async () => {
   const r = await pedir(srv.base, `/api/admin/productos/${idProducto}/imagenes`, { metodo: 'POST', cuerpo: { imagen: PNG } });
   assert.equal(r.status, 401);
 });
+
+test('el administrador sube, reemplaza y quita la imagen de la página principal', async () => {
+  const sube = await pedir(srv.base, '/api/admin/sitio/imagenes/banner-principal', { metodo: 'PUT', token, cuerpo: { imagen: PNG } });
+  assert.equal(sube.status, 200);
+  const ver = await fetch(`${srv.base}/api/sitio/imagenes/banner-principal`);
+  assert.equal(ver.status, 200);
+  assert.equal(ver.headers.get('content-type'), 'image/png');
+  const mal = await pedir(srv.base, '/api/admin/sitio/imagenes/otra-cosa', { metodo: 'PUT', token, cuerpo: { imagen: PNG } });
+  assert.equal(mal.status, 400);
+  await pedir(srv.base, '/api/admin/sitio/imagenes/banner-principal', { metodo: 'DELETE', token });
+  const sinImagen = await fetch(`${srv.base}/api/sitio/imagenes/banner-principal`);
+  assert.equal(sinImagen.status, 404);
+});

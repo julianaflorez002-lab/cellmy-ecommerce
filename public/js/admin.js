@@ -2,7 +2,8 @@
 const SECCIONES = [
   ['dashboard', 'Dashboard'], ['productos', 'Productos'], ['categorias', 'Categorías'],
   ['proveedores', 'Proveedores'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'],
-  ['reportes', 'Reportes'], ['usuarios', 'Usuarios y roles'],
+  ['reportes', 'Reportes'], ['sitio', 'Imágenes de inicio'],
+  ['usuarios', 'Usuarios y roles'],
 ];
 const ETIQUETA_ESTADO = {
   pendiente: 'Pendiente', pagado: 'Pagado', en_proceso: 'En proceso', enviado: 'Enviado',
@@ -333,18 +334,21 @@ async function formularioProducto(idProducto) {
   return [form];
 }
 
-// Formulario de alta reutilizable (se muestra con el botón "+ Nuevo")
-function formularioAlta(titulo_, campos, ruta) {
+// Formulario de alta o edición: uno por sección, se reutiliza para crear y para editar
+function formularioAlta(nombreEntidad, campos, ruta) {
   const form = crear('form', 'adm-form adm-form-alta');
   form.style.display = 'none';
-  form.append(crear('h2', '', titulo_));
+  const titulo_ = crear('h2', '');
   const entradas = {};
   const grid = crear('div', 'adm-form-grid');
   campos.forEach(([clave, etiqueta, requerido]) => {
+    const l = crear('label', 'adm-campo', etiqueta);
     const i = crear('input'); i.type = 'text'; i.required = !!requerido;
     entradas[clave] = i;
-    grid.append(crear('label', 'adm-campo', etiqueta), i);
+    l.append(i);
+    grid.append(l);
   });
+  let idActual = null;
   const aviso = crear('div');
   const guardar = crear('button', 'boton-principal', 'Guardar');
   guardar.type = 'submit';
@@ -353,49 +357,130 @@ function formularioAlta(titulo_, campos, ruta) {
   cancelar.addEventListener('click', () => { form.style.display = 'none'; });
   const botonera = crear('div', 'adm-barra');
   botonera.append(guardar, cancelar);
-  form.append(grid, aviso, botonera);
+  form.append(titulo_, grid, aviso, botonera);
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const cuerpo = {};
     Object.entries(entradas).forEach(([k, i]) => { cuerpo[k] = i.value.trim(); });
     guardar.disabled = true;
     try {
-      await admin(ruta, { metodo: 'POST', cuerpo });
+      await admin(idActual ? `${ruta}/${idActual}` : ruta, { metodo: idActual ? 'PUT' : 'POST', cuerpo });
       render();
     } catch (err) {
       mensaje(aviso, err.message);
       guardar.disabled = false;
     }
   });
-  return form;
+
+  return {
+    form,
+    nuevo() {
+      idActual = null;
+      titulo_.textContent = 'Nueva ' + nombreEntidad;
+      Object.values(entradas).forEach((i) => { i.value = ''; });
+      aviso.replaceChildren();
+      guardar.disabled = false;
+      form.style.display = '';
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+    editar(id, valores) {
+      idActual = id;
+      titulo_.textContent = 'Editar ' + nombreEntidad;
+      Object.entries(entradas).forEach(([k, i]) => { i.value = valores[k] ?? ''; });
+      aviso.replaceChildren();
+      guardar.disabled = false;
+      form.style.display = '';
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+  };
 }
 
-function botonNuevo(texto, formulario) {
+function botonNuevo(texto, alAbrir) {
   const boton = crear('button', 'boton-principal', texto);
   boton.type = 'button';
-  boton.addEventListener('click', () => {
-    formulario.style.display = formulario.style.display === 'none' ? '' : 'none';
-  });
+  boton.addEventListener('click', alAbrir);
   return boton;
 }
 
 async function vistaCategorias() {
   const datos = await admin('/admin/categorias');
-  const alta = formularioAlta('Nueva categoría', [['nombre', 'Nombre', true], ['descripcion', 'Descripción', false]], '/admin/categorias');
-  return [crear('div', 'adm-barra adm-barra-derecha', ''), botonNuevo('+ Nueva categoría', alta), alta,
-    tabla(['Nombre', 'Descripción', 'Productos', 'Estado'],
-      datos.map((c) => [c.nombre, c.descripcion || '—', String(c.productos), badge('activo')]))];
+  const alta = formularioAlta('categoría', [['nombre', 'Nombre', true], ['descripcion', 'Descripción', false]], '/admin/categorias');
+  const filas = datos.map((c) => {
+    const editar = crear('button', 'adm-accion', 'Editar');
+    editar.addEventListener('click', () => alta.editar(c.id, { nombre: c.nombre, descripcion: c.descripcion || '' }));
+    return [c.nombre, c.descripcion || '—', String(c.productos), badge('activo'), editar];
+  });
+  return [botonNuevo('+ Nueva categoría', () => alta.nuevo()), alta.form,
+    tabla(['Nombre', 'Descripción', 'Productos', 'Estado', 'Acción'], filas)];
 }
 
 async function vistaProveedores() {
   const datos = await admin('/admin/proveedores');
-  const alta = formularioAlta('Nuevo proveedor', [
+  const alta = formularioAlta('proveedor', [
     ['nombre', 'Nombre', true], ['contacto', 'Persona de contacto', false],
     ['telefono', 'Teléfono', false], ['correo', 'Correo', false],
   ], '/admin/proveedores');
-  return [botonNuevo('+ Nuevo proveedor', alta), alta,
-    tabla(['Nombre', 'Contacto', 'Teléfono', 'Correo', 'Productos', 'Estado'],
-      datos.map((p) => [p.nombre, p.contacto || '—', p.telefono || '—', p.correo || '—', String(p.productos), badge(p.estado)]))];
+  const filas = datos.map((p) => {
+    const editar = crear('button', 'adm-accion', 'Editar');
+    editar.addEventListener('click', () => alta.editar(p.id, {
+      nombre: p.nombre, contacto: p.contacto || '', telefono: p.telefono || '', correo: p.correo || '' }));
+    return [p.nombre, p.contacto || '—', p.telefono || '—', p.correo || '—', String(p.productos), badge(p.estado), editar];
+  });
+  return [botonNuevo('+ Nuevo proveedor', () => alta.nuevo()), alta.form,
+    tabla(['Nombre', 'Contacto', 'Teléfono', 'Correo', 'Productos', 'Estado', 'Acción'], filas)];
+}
+
+// Imágenes de la página principal: banner y bloques de categoría
+const SLOTS_SITIO = [
+  ['banner-principal', 'Banner principal', 'Se ve a la derecha del texto de la portada.'],
+  ['banner-celulares', 'Bloque Celulares', 'Imagen del botón de la categoría Celulares.'],
+  ['banner-televisores', 'Bloque Televisores', 'Imagen del botón de la categoría Televisores.'],
+];
+
+async function vistaSitio() {
+  const existentes = await admin('/admin/sitio/imagenes');
+  const grilla = crear('div', 'adm-sitio-grid');
+  SLOTS_SITIO.forEach(([clave, titulo_, ayuda]) => {
+    const tiene = existentes.includes(clave);
+    const tarjeta = crear('section', 'adm-panel');
+    tarjeta.append(crear('h2', '', titulo_), crear('p', 'adm-vacio', ayuda));
+    const vista = crear('div', 'adm-sitio-vista');
+    if (tiene) {
+      const img = crear('img'); img.src = `/api/sitio/imagenes/${clave}?v=${Date.now()}`; img.alt = titulo_;
+      vista.append(img);
+    } else {
+      vista.append(crear('div', 'adm-sitio-vacio', 'Sin imagen. La página muestra el color de fondo.'));
+    }
+    const acciones = crear('div', 'adm-barra');
+    const entrada = crear('input'); entrada.type = 'file'; entrada.accept = 'image/jpeg,image/png,image/webp'; entrada.hidden = true;
+    const subir = crear('button', 'boton-principal', tiene ? 'Cambiar imagen' : 'Subir imagen');
+    subir.type = 'button';
+    subir.addEventListener('click', () => entrada.click());
+    entrada.addEventListener('change', async () => {
+      const archivo = entrada.files[0];
+      if (!archivo) return;
+      try {
+        const imagen = await comprimirImagen(archivo, 1400);
+        await admin(`/admin/sitio/imagenes/${clave}`, { metodo: 'PUT', cuerpo: { imagen } });
+        render();
+      } catch (err) { alert(err.message); }
+    });
+    acciones.append(subir, entrada);
+    if (tiene) {
+      const quitar = crear('button', 'adm-accion adm-peligro', 'Quitar');
+      quitar.type = 'button';
+      quitar.addEventListener('click', async () => {
+        if (!confirm('¿Quitar esta imagen de la página principal?')) return;
+        try { await admin(`/admin/sitio/imagenes/${clave}`, { metodo: 'DELETE' }); render(); }
+        catch (err) { alert(err.message); }
+      });
+      acciones.append(quitar);
+    }
+    tarjeta.append(vista, acciones);
+    grilla.append(tarjeta);
+  });
+  return [crear('p', 'sku', 'Usa fotos reales de la tienda o de los equipos, en formato horizontal (por ejemplo, 1600 × 900).'), grilla];
 }
 
 async function vistaPedidos() {
@@ -511,7 +596,7 @@ async function vistaUsuarios() {
 const VISTAS = {
   dashboard: vistaDashboard, productos: vistaProductos, categorias: vistaCategorias,
   proveedores: vistaProveedores, pedidos: vistaPedidos, clientes: vistaClientes,
-  reportes: vistaReportes, usuarios: vistaUsuarios,
+  reportes: vistaReportes, usuarios: vistaUsuarios, sitio: vistaSitio,
 };
 
 // ---------- Sesión y navegación ----------

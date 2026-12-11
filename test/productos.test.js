@@ -95,3 +95,12 @@ test('el administrador crea una categoría y un proveedor, y no se repite la cat
   const malo = await pedir(srv.base, '/api/admin/proveedores', { metodo: 'POST', token, cuerpo: { nombre: 'Prov', correo: 'no-es-correo' } });
   assert.equal(malo.status, 400);
 });
+
+test('se editan categorías y proveedores', async () => {
+  const cat = await pedir(srv.base, '/api/admin/categorias', { metodo: 'POST', token, cuerpo: { nombre: `Editable ${ref}` } });
+  const cambio = await pedir(srv.base, `/api/admin/categorias/${cat.datos.id}`, { metodo: 'PUT', token, cuerpo: { nombre: `Editada ${ref}`, descripcion: 'nueva' } });
+  assert.equal(cambio.status, 200);
+  const pr = await pedir(srv.base, '/api/admin/proveedores', { metodo: 'POST', token, cuerpo: { nombre: `Prov ${ref}` } });
+  const pc = await pedir(srv.base, `/api/admin/proveedores/${pr.datos.id}`, { metodo: 'PUT', token, cuerpo: { nombre: `Prov editado ${ref}`, telefono: '3001112233', estado: 'inactivo' } });
+  assert.equal(pc.status, 200);
+});

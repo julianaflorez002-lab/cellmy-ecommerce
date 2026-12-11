@@ -505,3 +505,26 @@ button.boton-principal:disabled, a.boton-principal[aria-disabled="true"] { opaci
 
 .adm-accion.adm-peligro { color: var(--error); border-color: #fecaca; }
 .adm-accion.adm-peligro:hover:not(:disabled) { background: #fef2f2; border-color: var(--error); color: var(--error); }
+
+/* ---------- Imágenes de la página principal ---------- */
+.hero { position: relative; overflow: hidden; }
+.hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.hero:has(.hero-img)::after {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(90deg, rgba(10, 10, 10, 0.88) 0%, rgba(10, 10, 10, 0.55) 55%, rgba(10, 10, 10, 0.1) 100%);
+}
+.hero > *:not(.hero-img) { position: relative; z-index: 1; }
+.tile { position: relative; overflow: hidden; }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.tile:has(img)::after {
+  content: ""; position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.75) 100%);
+}
+.tile span { position: relative; z-index: 1; }
+
+/* ---------- Panel: formularios ordenados y sección de imágenes ---------- */
+.adm-form-alta .adm-campo input { width: 100%; box-sizing: border-box; }
+.adm-form-alta .adm-form-grid { grid-template-columns: repeat(2, 1fr); }
+.adm-sitio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.adm-sitio-vista img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--linea); display: block; }
+.adm-sitio-vacio { aspect-ratio: 16 / 9; border: 2px dashed var(--linea); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--gris); font-size: 13px; text-align: center; padding: 12px; }

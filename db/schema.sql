@@ -1,6 +1,7 @@
 -- Esquema de base de datos de Cellmy (modelo v2, documento de arquitectura).
 -- ADVERTENCIA: elimina las tablas existentes. Úsalo en desarrollo.
 
+DROP TABLE IF EXISTS imagen_sitio;
 DROP TABLE IF EXISTS recuperacion_clave, financiacion_addi, factura_siigo, pago, detalle_pedido, pedido,
   item_carrito, carrito, direccion_cliente, cliente, interaccion_producto,
   producto_proveedor, proveedor, variante_producto, imagen_producto, producto, categoria,
@@ -198,4 +199,11 @@ CREATE TABLE IF NOT EXISTS recuperacion_clave (
   expira          TIMESTAMP NOT NULL,
   usado           BOOLEAN NOT NULL DEFAULT FALSE,
   fecha           TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS imagen_sitio (
+  clave        VARCHAR(60) PRIMARY KEY,
+  tipo         VARCHAR(30) NOT NULL,
+  contenido    BYTEA NOT NULL,
+  actualizado  TIMESTAMP NOT NULL DEFAULT NOW()
 );

@@ -11,6 +11,17 @@ async function conFotoPrincipal(productos) {
   return productos.map((p) => ({ ...p, imagen_id: mapa[p.id] || null }));
 }
 
+// Imágenes de la página principal (banner y categorías), administradas desde el panel
+router.get('/sitio/imagenes/:clave', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query('SELECT contenido, tipo FROM imagen_sitio WHERE clave = $1', [req.params.clave]);
+    if (!rows.length) return res.status(404).end();
+    res.set('Content-Type', rows[0].tipo);
+    res.set('Cache-Control', 'public, max-age=300');
+    res.send(rows[0].contenido);
+  } catch (err) { next(err); }
+});
+
 // Sirve la foto guardada en la base de datos
 router.get('/imagenes/:id(\\d+)', async (req, res, next) => {
   try {

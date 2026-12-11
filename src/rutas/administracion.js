@@ -406,4 +406,72 @@ router.post('/admin/proveedores', auth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// ---------- Editar categorías y proveedores ----------
+router.put('/admin/categorias/:id(\\d+)', auth, async (req, res, next) => {
+  try {
+    const nombre = String(req.body?.nombre || '').trim();
+    const descripcion = String(req.body?.descripcion || '').trim() || null;
+    if (nombre.length < 2) return res.status(400).json({ error: 'El nombre de la categoría es obligatorio' });
+    const r = await pool.query(
+      'UPDATE categoria SET nombre = $2, descripcion = $3 WHERE id_categoria = $1 RETURNING id_categoria AS id, nombre',
+      [Number(req.params.id), nombre, descripcion]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Categoría no encontrada' });
+    res.json(r.rows[0]);
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ error: 'Ya existe una categoría con ese nombre' });
+    next(err);
+  }
+});
+
+router.put('/admin/proveedores/:id(\\d+)', auth, async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const nombre = String(b.nombre || '').trim();
+    const correo = String(b.correo || '').trim() || null;
+    if (nombre.length < 2) return res.status(400).json({ error: 'El nombre del proveedor es obligatorio' });
+    if (correo && !/^\S+@\S+\.\S+$/.test(correo)) return res.status(400).json({ error: 'El correo del proveedor no es válido' });
+    const estado = ['activo', 'inactivo'].includes(b.estado) ? b.estado : null;
+    const r = await pool.query(
+      `UPDATE proveedor SET nombre = $2, contacto = $3, telefono = $4, correo = $5, estado = COALESCE($6, estado)
+        WHERE id_proveedor = $1 RETURNING id_proveedor AS id, nombre`,
+      [Number(req.params.id), nombre, String(b.contacto || '').trim() || null, String(b.telefono || '').trim() || null, correo, estado]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Proveedor no encontrado' });
+    res.json(r.rows[0]);
+  } catch (err) { next(err); }
+});
+
+// ---------- Imágenes de la página principal ----------
+const CLAVES_SITIO = ['banner-principal', 'banner-celulares', 'banner-televisores'];
+const MAX_SITIO_BYTES = 500 * 1024;
+
+router.get('/admin/sitio/imagenes', auth, async (req, res, next) => {
+  try {
+    const r = await pool.query('SELECT clave FROM imagen_sitio');
+    res.json(r.rows.map((x) => x.clave));
+  } catch (err) { next(err); }
+});
+
+router.put('/admin/sitio/imagenes/:clave', auth, async (req, res, next) => {
+  try {
+    const clave = String(req.params.clave);
+    if (!CLAVES_SITIO.includes(clave)) return res.status(400).json({ error: 'Lugar de imagen no válido' });
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.imagen || ''));
+    if (!m) return res.status(400).json({ error: 'Formato no válido. Usa JPG, PNG o WebP.' });
+    const contenido = Buffer.from(m[2], 'base64');
+    if (contenido.length > MAX_SITIO_BYTES) return res.status(400).json({ error: 'La imagen supera 500 KB. Usa una foto más pequeña.' });
+    await pool.query(
+      `INSERT INTO imagen_sitio (clave, tipo, contenido, actualizado) VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (clave) DO UPDATE SET tipo = EXCLUDED.tipo, contenido = EXCLUDED.contenido, actualizado = NOW()`,
+      [clave, m[1], contenido]);
+    res.json({ clave, guardada: true });
+  } catch (err) { next(err); }
+});
+
+router.delete('/admin/sitio/imagenes/:clave', auth, async (req, res, next) => {
+  try {
+    await pool.query('DELETE FROM imagen_sitio WHERE clave = $1', [String(req.params.clave)]);
+    res.json({ clave: req.params.clave, eliminada: true });
+  } catch (err) { next(err); }
+});
+
 module.exports = router;
