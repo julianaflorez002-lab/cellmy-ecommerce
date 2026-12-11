@@ -53,7 +53,15 @@ async function cargarDestacados() {
   if (res.ok) pintar(el('destacados'), (await res.json()).productos);
 }
 
+// "Los más vendidos" solo aparece en la vista general; con un filtro o una búsqueda, se muestra solo el resultado
+function mostrarDestacados() {
+  const filtrado = el('categoria').value || el('q').value.trim();
+  const seccion = document.getElementById('seccion-destacados');
+  if (seccion) seccion.style.display = filtrado ? 'none' : '';
+}
+
 async function buscar() {
+  mostrarDestacados();
   const q = el('q').value.trim();
   const query = new URLSearchParams({ pagina: estado.pagina, limite: estado.limite });
   if (el('categoria').value) query.set('categoria', el('categoria').value);
